@@ -53,7 +53,7 @@ jobs:
           cp -R deps/loghelper/addons/sourcemod/scripting/include/* addons/sourcemod/scripting/include/
           git clone --depth=1 https://github.com/srcdslab/sm-plugin-DynamicChannels.git deps/dynamicchannels
           cp -R deps/dynamicchannels/scripting/include/* addons/sourcemod/scripting/include/
-          # PulseStats support (BossHP/pulsestats.sp): its one include, pinned
+          # PulseStats support (BossHP/pulsestats.sp): its one include (repository variable PULSESTATS_REF, default main)
           curl -sSfLo addons/sourcemod/scripting/include/pulsestats.inc "https://raw.githubusercontent.com/PulseStats/PulseStats/${PULSESTATS_REF}/sourcemod/scripting/include/pulsestats.inc"
 
       - name: Build sourcemod plugin
