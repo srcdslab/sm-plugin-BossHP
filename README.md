@@ -18,6 +18,8 @@ Since 2.0.0, BossHP includes the former **BossHUD** plugin: everything runs from
 - Per player boss hits, top hits table (HUD, chat, console), $1 per hit, stats event for the top players
   (loghelper) and a kill feed entry when a boss dies.
 - Forwards and natives for other plugins (`BossHP` library).
+- Optional [PulseStats](https://github.com/PulseStats/PulseStats) support: the boss fights are sent as
+  stats events. See [PulseStats](#pulsestats).
 - Translations in 13 languages (`BossHP.phrases.txt`).
 
 ## Requirements
@@ -114,6 +116,28 @@ The config of a map is read from `addons/sourcemod/configs/bosshp/`, first `<map
 | `sm_bosshp_tophits_money` | `1` | Give $1 to a player for each boss hit. |
 | `sm_bosshp_tophits_reward` | `0` | Log a stats event for the players in the top hits table. |
 | `sm_bosshp_death_notice` | `1` | Show a kill feed entry when a boss dies. |
+
+## PulseStats
+
+When [PulseStats](https://github.com/PulseStats/PulseStats)' `pulsestats_core` is loaded, BossHP sends each
+boss fight to the PulseStats daemon. Its Zombie Escape game pack (`games/css_ze.json`) turns them into stats
+and points:
+
+| Event | When |
+| --- | --- |
+| `boss_start` | A fight begins, on the boss's first read health (with `max_health` and how many humans and zombies were alive). |
+| `boss_damage` | A human hit the boss: added up per boss and per player, sent every `sm_bosshp_pulsestats_interval` seconds with `damage` and `hits`. |
+| `boss_kill` | A human died to no player (the map's triggers) while a fight was on. |
+| `boss_dead` | The boss was beaten, followed by one `boss_fight_end` per hitter with their `rank` in the top hits. |
+| `boss_win` | The round ended with the zombies winning while the boss was still standing. |
+
+Without `pulsestats_core` nothing is sent and nothing changes. Release builds are compiled with the
+PulseStats includes; a build without them (`pulsestats.inc` not found) leaves the support out entirely.
+
+| Cvar | Default | Description |
+| --- | --- | --- |
+| `sm_bosshp_pulsestats` | `1` | Send the boss fights to PulseStats (`0` = off). |
+| `sm_bosshp_pulsestats_interval` | `2.0` | Seconds the damage of a fight is added up per player before it is sent. |
 
 ## API
 
