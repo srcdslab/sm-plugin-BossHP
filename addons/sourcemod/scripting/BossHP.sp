@@ -18,10 +18,6 @@
 // without pulsestats_core loaded, the plugin sends nothing (BossHP/pulsestats.sp)
 #tryinclude <pulsestats>
 #define REQUIRE_PLUGIN
-#if defined _pulsestats_included
-#include <json>
-#include <pulsestats_game>
-#endif
 
 #define CHAT_PREFIX "{lightgreen}[BossHP]{default} "
 #define CONSOLE_PREFIX "[BossHP] "

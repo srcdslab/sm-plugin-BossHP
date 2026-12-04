@@ -36,6 +36,8 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install dependencies
+        env:
+          PULSESTATS_REF: "${{ vars.PULSESTATS_REF || 'main' }}"
         run: |
           set -euo pipefail
           mkdir -p addons/sourcemod/scripting/include deps
@@ -51,12 +53,8 @@ jobs:
           cp -R deps/loghelper/addons/sourcemod/scripting/include/* addons/sourcemod/scripting/include/
           git clone --depth=1 https://github.com/srcdslab/sm-plugin-DynamicChannels.git deps/dynamicchannels
           cp -R deps/dynamicchannels/scripting/include/* addons/sourcemod/scripting/include/
-          # PulseStats support (BossHP/pulsestats.sp): its includes, and sm-json, which they are built on
-          git clone --depth=1 --branch v5.0.2 https://github.com/clugg/sm-json.git deps/json
-          cp -R deps/json/addons/sourcemod/scripting/include/* addons/sourcemod/scripting/include/
-          for inc in pulsestats pulsestats_game; do
-            curl -sSfLo "addons/sourcemod/scripting/include/${inc}.inc" "https://raw.githubusercontent.com/PulseStats/PulseStats/v1.1.0/sourcemod/scripting/include/${inc}.inc"
-          done
+          # PulseStats support (BossHP/pulsestats.sp): its one include, pinned
+          curl -sSfLo addons/sourcemod/scripting/include/pulsestats.inc "https://raw.githubusercontent.com/PulseStats/PulseStats/${PULSESTATS_REF}/sourcemod/scripting/include/pulsestats.inc"
 
       - name: Build sourcemod plugin
         working-directory: addons/sourcemod/scripting

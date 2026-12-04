@@ -2,7 +2,8 @@
 //
 // Optional at every level: built without <pulsestats> (see the #tryinclude in BossHP.sp) this file is only the
 // empty functions at its end, and built with it but run without pulsestats_core loaded, PS_Ready() is false and
-// nothing is sent. Everything it needs is inside this plugin - the hits table, the boss's config, its health -
+// nothing is sent. The events are built with PulseStatsEvent: pulsestats_core does the JSON, so this plugin needs
+// <pulsestats> and nothing else. Everything it needs is inside this plugin - the hits table, the boss's config, its health -
 // which is why it lives here rather than in a plugin listening to the forwards.
 //
 //   boss_start    a fight began: the boss, the map, how full the server was, the health it started with.
@@ -64,11 +65,14 @@ void PS_OnPluginStart()
 	CreateTimer(g_cvPsInterval.FloatValue, PS_Timer_Flush);
 }
 
-/** True while there is a core to take the events. It queues them itself while the daemon is unreachable. */
+/**
+ * True while there is a core to take the events. It queues them itself while the daemon is unreachable. The
+ * events are built with PulseStatsEvent, which a core older than that does not have: nothing is sent to it.
+ */
 bool PS_Ready()
 {
 	return g_cvPsEnable.BoolValue
-		&& GetFeatureStatus(FeatureType_Native, "PulseStats_PushEvent") == FeatureStatus_Available;
+		&& GetFeatureStatus(FeatureType_Native, "PulseStatsEvent.Send") == FeatureStatus_Available;
 }
 
 /**
@@ -159,7 +163,7 @@ void PS_PushStart(CBoss Boss, const char[] sName)
 	if (!PS_Ready())
 		return;
 
-	JSON_Object start = new JSON_Object();
+	PulseStatsEvent start = new PulseStatsEvent("boss_start");
 	start.SetString("boss", sName);
 	start.SetString("map", g_sPsMap);
 	// how full the server was when it started: games/css_ze.json declares both as required, and a stat about
@@ -169,7 +173,7 @@ void PS_PushStart(CBoss Boss, const char[] sName)
 	// the health it really started with. iBaseHealth is 0 until the boss has been processed once, which is
 	// what this event now waits for: "a fight against a boss with 0 health" was every fight ever stored
 	start.SetInt("max_health", Boss.iBaseHealth);
-	PulseStats_PushJsonEvent("boss_start", start);
+	start.Send();
 }
 
 /**
@@ -187,8 +191,9 @@ void PS_OnBossHit(CBoss Boss, int client, int iAmount)
 
 	// shooting a boss from one chokepoint changes neither a button nor an angle, so the core's input check
 	// calls that AFK: hitting the boss is what says otherwise
-	if (GetFeatureStatus(FeatureType_Native, "PulseStats_MarkClientActive") == FeatureStatus_Available)
-		PulseStats_MarkPlaying(client);
+	if (GetFeatureStatus(FeatureType_Native, "PulseStats_MarkClientActive") == FeatureStatus_Available
+		&& IsClientInGame(client) && !IsFakeClient(client))
+		PulseStats_MarkClientActive(client);
 
 	// nothing is being counted: not even added up, or the first flush after the minimum is reached
 	// would carry damage dealt before it
@@ -218,14 +223,14 @@ void PS_OnBossDead(CBoss Boss)
 
 	if (PS_Ready())
 	{
-		JSON_Object dead = new JSON_Object();
+		PulseStatsEvent dead = new PulseStatsEvent("boss_dead");
 		dead.SetString("boss", sName);
 		dead.SetString("map", g_sPsMap);
 		// the humans are the side that killed it: the pack's reward for everybody on it hangs off this role
 		dead.SetString("team", "humans");
 		dead.SetInt("humans_count", Boss.GetInt("iPsHumans", 0));
 		dead.SetInt("zombies_count", Boss.GetInt("iPsZombies", 0));
-		PulseStats_PushJsonEvent("boss_dead", dead);
+		dead.Send();
 
 		PS_PushFightEnd(Boss, sName);
 	}
@@ -248,10 +253,10 @@ void PS_PushFightEnd(CBoss Boss, const char[] sName)
 		if (!IsValidClient(client, g_cvIgnoreBots.BoolValue))
 			continue;
 
-		JSON_Object fight = new JSON_Object();
-		if (!PulseStats_SetClient(fight, "attacker", client))
+		PulseStatsEvent fight = new PulseStatsEvent("boss_fight_end");
+		if (!fight.SetClient("attacker", client))
 		{
-			json_cleanup_and_delete(fight);
+			fight.Cancel();
 			continue;
 		}
 		fight.SetString("boss", sName);
@@ -260,7 +265,7 @@ void PS_PushFightEnd(CBoss Boss, const char[] sName)
 		fight.SetInt("zombies_count", Boss.GetInt("iPsZombies", 0));
 		fight.SetInt("rank", i + 1);
 		fight.SetInt("hits", iHits[client]);
-		PulseStats_PushJsonEvent("boss_fight_end", fight);
+		fight.Send();
 	}
 }
 
@@ -288,13 +293,13 @@ void PS_OnRoundEnd(Event event)
 		if (!Boss.bActive || !Boss.GetBool("bPsStarted", false) || !PS_BossName(Boss, sName, sizeof(sName)))
 			continue;
 
-		JSON_Object win = new JSON_Object();
+		PulseStatsEvent win = new PulseStatsEvent("boss_win");
 		win.SetString("boss", sName);
 		win.SetString("map", g_sPsMap);
 		win.SetString("team", "zombies");
 		win.SetInt("humans_count", Boss.GetInt("iPsHumans", 0));
 		win.SetInt("zombies_count", Boss.GetInt("iPsZombies", 0));
-		PulseStats_PushJsonEvent("boss_win", win);
+		win.Send();
 	}
 }
 
@@ -343,16 +348,16 @@ void PS_Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
 	if (!PS_Points("boss_kill"))
 		return;
 
-	JSON_Object kill = new JSON_Object();
-	if (!PulseStats_SetClient(kill, "victim", victim))
+	PulseStatsEvent kill = new PulseStatsEvent("boss_kill");
+	if (!kill.SetClient("victim", victim))
 	{
-		json_cleanup_and_delete(kill);
+		kill.Cancel();
 		return;
 	}
 	kill.SetString("boss", sName);
 	kill.SetString("map", g_sPsMap);
 	kill.SetString("team", "humans");
-	PulseStats_PushJsonEvent("boss_kill", kill);
+	kill.Send();
 }
 
 // --------------------------------------------------------------------------------------------------
@@ -423,10 +428,10 @@ void PS_FlushBoss(CBoss Boss, const char[] sName, int client = 0)
 
 void PS_PushBossDamage(const char[] sName, int client, int iDamage, int iHits)
 {
-	JSON_Object hit = new JSON_Object();
-	if (!PulseStats_SetClient(hit, "attacker", client))
+	PulseStatsEvent hit = new PulseStatsEvent("boss_damage");
+	if (!hit.SetClient("attacker", client))
 	{
-		json_cleanup_and_delete(hit);
+		hit.Cancel();
 		return;
 	}
 	hit.SetString("boss", sName);
@@ -434,7 +439,7 @@ void PS_PushBossDamage(const char[] sName, int client, int iDamage, int iHits)
 	hit.SetString("team", "humans");
 	hit.SetInt("damage", iDamage);
 	hit.SetInt("hits", iHits);
-	PulseStats_PushJsonEvent("boss_damage", hit);     // what was added up: PS_OnBossHit had the say
+	hit.Send();     // what was added up: PS_OnBossHit had the say
 }
 
 public Action PS_Timer_Flush(Handle timer)
