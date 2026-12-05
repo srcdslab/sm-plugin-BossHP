@@ -14,6 +14,9 @@
 
 #undef REQUIRE_PLUGIN
 #tryinclude <DynamicChannels>
+// Optional: PulseStats (https://github.com/PulseStats/PulseStats). Built without its include, or run
+// without pulsestats_core loaded, the plugin sends nothing (BossHP/pulsestats.sp)
+#tryinclude <pulsestats>
 #define REQUIRE_PLUGIN
 
 #define CHAT_PREFIX "{lightgreen}[BossHP]{default} "
@@ -42,6 +45,7 @@ bool g_bLate = false;
 #include "BossHP/api.sp"        // Forwards and natives
 #include "BossHP/hud.sp"        // Health HUD and admin health commands
 #include "BossHP/hits.sp"       // Boss hits, top hits table and rewards
+#include "BossHP/pulsestats.sp" // Boss fights as PulseStats events
 
 public Plugin myinfo =
 {
@@ -70,7 +74,8 @@ public void OnPluginStart()
 	g_cvInitRetry = CreateConVar("sm_bosshp_init_retry", "0.1", "Seconds between two lookups of the entities of a triggered boss that is not found yet (0 = every frame)", _, true, 0.0, true, 5.0);
 	g_cvInitTimeout = CreateConVar("sm_bosshp_init_timeout", "60.0", "Seconds after which a triggered boss whose entities are still not found is dropped and logged as a config error (0 = never)", _, true, 0.0);
 
-	HookEvent("round_end", OnRoundEnd, EventHookMode_PostNoCopy);
+	// Post, not PostNoCopy: PS_OnRoundEnd reads the winner (a boss that wiped the humans)
+	HookEvent("round_end", OnRoundEnd, EventHookMode_Post);
 	HookEvent("round_start", OnRoundStart, EventHookMode_PostNoCopy);
 	HookEntityOutput("env_entity_maker", "OnEntitySpawned", OnEnvEntityMakerEntitySpawned);
 
@@ -84,6 +89,7 @@ public void OnPluginStart()
 	API_OnPluginStart();
 	HUD_OnPluginStart();
 	Hits_OnPluginStart();
+	PS_OnPluginStart();
 
 	AutoExecConfig(true);
 
@@ -104,10 +110,12 @@ public void OnConfigsExecuted()
 public void OnMapStart()
 {
 	Hits_OnMapStart();
+	PS_OnMapStart();
 }
 
 public void OnMapEnd()
 {
+	PS_OnMapEnd();             // before the bosses are freed: their pending damage is on them
 	Bosses_Cleanup();
 	Config_Cleanup();
 	HUD_OnMapEnd();
@@ -138,6 +146,7 @@ public void OnClientConnected(int client)
 public void OnClientDisconnect(int client)
 {
 	HUD_OnClientDisconnect(client);
+	PS_OnClientDisconnect(client);
 }
 
 public void OnClientCookiesCached(int client)
@@ -147,12 +156,14 @@ public void OnClientCookiesCached(int client)
 
 public void OnRoundStart(Event event, const char[] name, bool dontBroadcast)
 {
+	PS_OnRoundStart();
 	if (g_bConfigLoaded && g_cvVerboseLog.IntValue > 0)
 		CPrintToChatAll(CHAT_PREFIX ... "%t", "Map Supported");
 }
 
 public void OnRoundEnd(Event event, const char[] name, bool dontBroadcast)
 {
+	PS_OnRoundEnd(event);      // before Bosses_Reset frees the bosses and their pending damage
 	Bosses_Reset();
 }
 
