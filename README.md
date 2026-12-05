@@ -131,6 +131,10 @@ and points:
 | `boss_dead` | The boss was beaten, followed by one `boss_fight_end` per hitter with their `rank` in the top hits. |
 | `boss_win` | The round ended with the zombies winning while the boss was still standing. |
 
+A boss is the entity `<map>_<boss>` in PulseStats (one per boss of a map), and its display name is the boss's
+`name` from its config, without the map's: BossHP declares it with every `boss_start`. A name already given to
+the boss in the PulseStats panel is kept.
+
 Without `pulsestats_core` nothing is sent and nothing changes. Release builds are compiled with the
 PulseStats includes; a build without them (`pulsestats.inc` not found) leaves the support out entirely.
 

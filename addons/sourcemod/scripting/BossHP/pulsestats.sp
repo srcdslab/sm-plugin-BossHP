@@ -163,6 +163,8 @@ void PS_PushStart(CBoss Boss, const char[] sName)
 	if (!PS_Ready())
 		return;
 
+	PS_DeclareBoss(Boss, sName);
+
 	PulseStatsEvent start = new PulseStatsEvent("boss_start");
 	start.SetString("boss", sName);
 	start.SetString("map", g_sPsMap);
@@ -484,6 +486,34 @@ bool PS_BossName(CBoss Boss, char[] buffer, int maxlen)
 
 	FormatEx(buffer, maxlen, "%s_%s", sMap, sName);
 	return buffer[0] != '\0';
+}
+
+/**
+ * Tells the daemon what the boss is called: its target_name stays "<map>_<boss>" (one entity per boss of a map),
+ * its display_name is the boss's own name from its config, without the map's, which is what the panel and the
+ * game show.
+ *
+ * A `push entity` without `overwrite`: a boss the daemon already has keeps a display name somebody gave it in
+ * the panel, and one that never had a name (every boss an event created) gets this one. Sent with every
+ * boss_start rather than once, so a boss whose declaration was lost while the daemon was unreachable is named
+ * at its next fight.
+ */
+void PS_DeclareBoss(CBoss Boss, const char[] sName)
+{
+	if (GetFeatureStatus(FeatureType_Native, "PulseStatsJson.PulseStatsJson") != FeatureStatus_Available)
+		return;                                // an older core: the boss is named after its target_name
+
+	char sDisplay[64];
+	sDisplay[0] = '\0';
+	if (!Boss.dConfig.GetName(sDisplay, sizeof(sDisplay)) || !sDisplay[0])
+		return;
+
+	PulseStatsJson push = new PulseStatsJson();
+	push.SetString("type", "entity");
+	push.SetString("entity_type", "boss");
+	push.SetString("target_name", sName);
+	push.SetString("display_name", sDisplay);
+	PulseStats_SendJson("push", push);
 }
 
 void PS_CountTeams(int &humans, int &zombies)
