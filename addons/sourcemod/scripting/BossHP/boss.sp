@@ -84,6 +84,7 @@ void BossRemove(int iIndex, const char[] sReason, bool bDead)
 		g_DyingBoss = Boss;
 
 		Hits_OnBossDead(Boss);
+		PS_OnBossDead(Boss);
 		CreateForward_OnBossDead(Boss);
 
 		g_DyingBoss = view_as<CBoss>(null);
@@ -424,6 +425,7 @@ bool BossInit(CBoss _Boss, bool &bDuplicate)
 	}
 
 	Hits_OnBossInitialized(_Boss);
+	PS_OnBossInitialized(_Boss);
 	CreateForward_OnBossInitialized(_Boss);
 	HUD_OnBossInitialized(_Boss);
 
@@ -560,6 +562,7 @@ bool BossProcess(CBoss _Boss)
 		_Boss.bShow = true;
 	}
 
+	PS_OnBossProcessed(_Boss);      // boss_start, on the first health that is known
 	CreateForward_OnBossProcessed(_Boss, bHealthChanged, bShow);
 
 	// Boss dead/invalid: Delete boss

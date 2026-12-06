@@ -10,8 +10,8 @@
 
 // Version information
 #define BossHP_V_MAJOR   "2"
-#define BossHP_V_MINOR   "0"
-#define BossHP_V_PATCH   "2"
+#define BossHP_V_MINOR   "1"
+#define BossHP_V_PATCH   "0"
 
 #define BossHP_VERSION   BossHP_V_MAJOR..."."...BossHP_V_MINOR..."."...BossHP_V_PATCH
 
