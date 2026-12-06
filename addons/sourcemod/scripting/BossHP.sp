@@ -125,16 +125,19 @@ public void OnMapEnd()
 public void OnAllPluginsLoaded()
 {
 	HUD_UpdateDynamicChannels();
+	PS_UpdateAvailability();
 }
 
 public void OnLibraryAdded(const char[] name)
 {
 	HUD_OnLibraryChanged(name);
+	PS_OnLibraryChanged(name);
 }
 
 public void OnLibraryRemoved(const char[] name)
 {
 	HUD_OnLibraryChanged(name);
+	PS_OnLibraryChanged(name);
 }
 
 public void OnClientConnected(int client)

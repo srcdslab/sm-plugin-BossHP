@@ -140,7 +140,7 @@ PulseStats includes; a build without them (`pulsestats.inc` not found) leaves th
 
 | Cvar | Default | Description |
 | --- | --- | --- |
-| `sm_bosshp_pulsestats` | `1` | Send the boss fights to PulseStats (`0` = off). |
+| `sm_bosshp_pulsestats` | `1` | Send the boss fights to PulseStats (`0` = off: nothing at all goes to the core, the AFK hint on a hit included). |
 | `sm_bosshp_pulsestats_interval` | `2.0` | Seconds the damage of a fight is added up per player before it is sent. |
 
 ## API

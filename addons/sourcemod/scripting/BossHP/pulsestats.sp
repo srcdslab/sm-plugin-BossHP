@@ -27,6 +27,11 @@
 // kills and the ranking are not added up or sent - PS_Points() is that test. `boss_start` and `boss_dead`
 // are not points, so they are sent whatever the player count is.
 //
+// Cost without PulseStats: whether a core is there is CACHED (g_bPsAvailable, from OnAllPluginsLoaded and the
+// "pulsestats" library being added or removed), and every entry point below returns on that bool, or on the cvar,
+// before it looks anything up or formats a boss name. A server without pulsestats_core pays one bool test per hit,
+// per boss frame and per death, and nothing else.
+//
 // It does not implement PulseStats_OnNotify: pulsestats_core fires that forward in every plugin that has it,
 // and pulsestats_zombie is the one that shows the daemon's messages.
 
@@ -40,6 +45,17 @@
 
 ConVar g_cvPsEnable;
 ConVar g_cvPsInterval;
+
+// A core is loaded and has PulseStatsEvent (#463). Every other native this file calls is OLDER than
+// PulseStatsEvent.Send - PulseStats_MarkClientActive (#158), PulseStats_AreStatsCounted,
+// PulseStats_EventCountsWhenEmpty and PulseStats_NoteHeldEvent (#258) - so a core that has it has them all, and
+// this one check stands for all of them. Updated by PS_UpdateAvailability, never looked up per call.
+bool g_bPsAvailable;
+// PulseStatsJson (#467) is newer than PulseStatsEvent: a core between the two sends the events but cannot
+// name a boss (PS_DeclareBoss)
+bool g_bPsJson;
+// damage was added up since the last flush: the flush timer has nothing to walk otherwise
+bool g_bPsPending;
 
 char g_sPsMap[PLATFORM_MAX_PATH];
 
@@ -65,14 +81,28 @@ void PS_OnPluginStart()
 	CreateTimer(g_cvPsInterval.FloatValue, PS_Timer_Flush);
 }
 
+/** OnAllPluginsLoaded, and a library added or removed (BossHP.sp): is there a core to talk to. */
+void PS_OnLibraryChanged(const char[] name)
+{
+	if (strcmp(name, "pulsestats", false) == 0)
+		PS_UpdateAvailability();
+}
+
+void PS_UpdateAvailability()
+{
+	g_bPsAvailable = LibraryExists("pulsestats")
+		&& GetFeatureStatus(FeatureType_Native, "PulseStatsEvent.Send") == FeatureStatus_Available;
+	g_bPsJson = g_bPsAvailable
+		&& GetFeatureStatus(FeatureType_Native, "PulseStatsJson.PulseStatsJson") == FeatureStatus_Available;
+}
+
 /**
- * True while there is a core to take the events. It queues them itself while the daemon is unreachable. The
- * events are built with PulseStatsEvent, which a core older than that does not have: nothing is sent to it.
+ * True while there is a core to take the events and the cvar says to send them. The core queues the events
+ * itself while the daemon is unreachable. Two bool tests: this is asked per hit and per boss frame.
  */
 bool PS_Ready()
 {
-	return g_cvPsEnable.BoolValue
-		&& GetFeatureStatus(FeatureType_Native, "PulseStatsEvent.Send") == FeatureStatus_Available;
+	return g_bPsAvailable && g_cvPsEnable.BoolValue;
 }
 
 /**
@@ -84,11 +114,9 @@ bool PS_Ready()
  */
 bool PS_Points(const char[] name)
 {
-	if (!PS_Ready())
-		return false;
-	if (GetFeatureStatus(FeatureType_Native, "PulseStats_AreStatsCounted") != FeatureStatus_Available)
-		return true;                           // an older core: nothing to ask, everything is sent as before
-	return PulseStats_ShouldPushPoints(name);
+	// PulseStats_ShouldPushPoints calls PulseStats_AreStatsCounted, PulseStats_EventCountsWhenEmpty and
+	// PulseStats_NoteHeldEvent, all older than PulseStatsEvent.Send: PS_Ready() is the check for the three
+	return PS_Ready() && PulseStats_ShouldPushPoints(name);
 }
 
 void PS_OnMapStart()
@@ -139,7 +167,7 @@ void PS_OnBossInitialized(CBoss Boss)
  */
 void PS_OnBossProcessed(CBoss Boss)
 {
-	if (Boss.GetBool("bPsStarted", false) || Boss.iBaseHealth <= 0)
+	if (!PS_Ready() || Boss.GetBool("bPsStarted", false) || Boss.iBaseHealth <= 0)
 		return;
 
 	char sName[PS_BOSS_NAME];
@@ -153,14 +181,14 @@ void PS_OnBossProcessed(CBoss Boss)
  * Every other event of a fight goes through here first, so the daemon cannot be told that a boss took damage,
  * died or wiped the humans before it was told that the fight began - which is also what keeps a fight counted
  * when a boss is beaten in the same frame its health first appeared.
+ *
+ * `bPsStarted` is set only once boss_start has really gone out: with no core (or the cvar at 0) the fight is
+ * not marked, so a core loaded or the cvar turned back on mid-fight sends the boss_start first, at the next
+ * processed frame, and never a boss_damage / boss_dead / boss_win for a fight the daemon did not see begin.
  */
 void PS_PushStart(CBoss Boss, const char[] sName)
 {
-	if (Boss.GetBool("bPsStarted", false))
-		return;
-
-	Boss.SetBool("bPsStarted", true);
-	if (!PS_Ready())
+	if (!PS_Ready() || Boss.GetBool("bPsStarted", false))
 		return;
 
 	PS_DeclareBoss(Boss, sName);
@@ -176,6 +204,7 @@ void PS_PushStart(CBoss Boss, const char[] sName)
 	// what this event now waits for: "a fight against a boss with 0 health" was every fight ever stored
 	start.SetInt("max_health", Boss.iBaseHealth);
 	start.Send();
+	Boss.SetBool("bPsStarted", true);
 }
 
 /**
@@ -188,13 +217,13 @@ void PS_PushStart(CBoss Boss, const char[] sName)
  */
 void PS_OnBossHit(CBoss Boss, int client, int iAmount)
 {
-	if (client < 1 || client > MaxClients || iAmount <= 0)
+	// sm_bosshp_pulsestats 0 turns ALL of it off, the AFK hint included, and without a core this is the whole cost
+	if (!PS_Ready() || client < 1 || client > MaxClients || iAmount <= 0)
 		return;
 
 	// shooting a boss from one chokepoint changes neither a button nor an angle, so the core's input check
-	// calls that AFK: hitting the boss is what says otherwise
-	if (GetFeatureStatus(FeatureType_Native, "PulseStats_MarkClientActive") == FeatureStatus_Available
-		&& IsClientInGame(client) && !IsFakeClient(client))
+	// calls that AFK: hitting the boss is what says otherwise (the native is older than PulseStatsEvent.Send)
+	if (IsClientInGame(client) && !IsFakeClient(client))
 		PulseStats_MarkClientActive(client);
 
 	// nothing is being counted: not even added up, or the first flush after the minimum is reached
@@ -208,10 +237,14 @@ void PS_OnBossHit(CBoss Boss, int client, int iAmount)
 	iDamage[client] += iAmount;
 	iHits[client]++;
 	PS_SetPending(Boss, iDamage, iHits);
+	g_bPsPending = true;
 }
 
 void PS_OnBossDead(CBoss Boss)
 {
+	if (!PS_Ready())
+		return;
+
 	char sName[PS_BOSS_NAME];
 	if (!PS_BossName(Boss, sName, sizeof(sName)))
 		return;
@@ -223,7 +256,8 @@ void PS_OnBossDead(CBoss Boss)
 	// the fight's damage belongs to the fight, so it goes before the kill the pack rewards
 	PS_FlushBoss(Boss, sName);
 
-	if (PS_Ready())
+	// no boss_start went out (its name, a frame the core was gone): no fight for the daemon to end
+	if (Boss.GetBool("bPsStarted", false))
 	{
 		PulseStatsEvent dead = new PulseStatsEvent("boss_dead");
 		dead.SetString("boss", sName);
@@ -343,11 +377,12 @@ void PS_Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast)
 	// a human, and still dead: the fake clients BossHP kills for its top hits are terrorists
 	if (GetClientTeam(victim) != PS_TEAM_HUMANS || IsPlayerAlive(victim))
 		return;
+	// before the bosses are walked and named: without a core (or below MinPlayers) a death costs nothing more
+	if (!PS_Points("boss_kill"))
+		return;
 
 	char sName[PS_BOSS_NAME];
 	if (PS_FightingBoss(sName, sizeof(sName)) == null)
-		return;
-	if (!PS_Points("boss_kill"))
 		return;
 
 	PulseStatsEvent kill = new PulseStatsEvent("boss_kill");
@@ -388,6 +423,12 @@ void PS_SetPending(CBoss Boss, const int iDamage[MAXPLAYERS + 1], const int iHit
 /** Send what is pending: for every client (0), or for one of them. */
 void PS_Flush(int client = 0)
 {
+	// nothing was added up since the last flush - always the case without a core, PS_OnBossHit returns first
+	if (!g_bPsPending)
+		return;
+	if (client == 0)
+		g_bPsPending = false;      // one client's flush leaves the others' damage pending
+
 	if (g_aBoss)
 	{
 		for (int i = 0; i < g_aBoss.Length; i++)
@@ -500,7 +541,7 @@ bool PS_BossName(CBoss Boss, char[] buffer, int maxlen)
  */
 void PS_DeclareBoss(CBoss Boss, const char[] sName)
 {
-	if (GetFeatureStatus(FeatureType_Native, "PulseStatsJson.PulseStatsJson") != FeatureStatus_Available)
+	if (!g_bPsJson)
 		return;                                // an older core: the boss is named after its target_name
 
 	char sDisplay[64];
@@ -535,6 +576,13 @@ void PS_CountTeams(int &humans, int &zombies)
 #else // !_pulsestats_included: built without PulseStats, the calls from the rest of the plugin do nothing
 
 void PS_OnPluginStart() {}
+void PS_UpdateAvailability() {}
+
+void PS_OnLibraryChanged(const char[] name)
+{
+	#pragma unused name
+}
+
 void PS_OnMapStart() {}
 void PS_OnMapEnd() {}
 void PS_OnRoundStart() {}
