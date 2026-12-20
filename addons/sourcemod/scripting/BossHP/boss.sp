@@ -4,7 +4,7 @@
 // Boss whose death is being notified (top hits, BossHP_OnBossDead). It is already out of g_aBoss,
 // so an error during the notification cannot leave it in the list, where it would die again on
 // every frame. IsBossEntity still finds it, so the natives keep working for it.
-CBoss g_DyingBoss = view_as<CBoss>(null);
+CBoss g_DyingBoss = null;
 
 void Bosses_Cleanup()
 {
@@ -38,7 +38,7 @@ void Bosses_Reset()
 
 CBoss BossAdd(CConfig Config, int entity)
 {
-	CBoss Boss = view_as<CBoss>(null);
+	CBoss Boss = null;
 
 	if (Config.IsBreakable)
 		Boss = new CBossBreakable();
@@ -87,7 +87,7 @@ void BossRemove(int iIndex, const char[] sReason, bool bDead)
 		PS_OnBossDead(Boss);
 		CreateForward_OnBossDead(Boss);
 
-		g_DyingBoss = view_as<CBoss>(null);
+		g_DyingBoss = null;
 	}
 
 	delete Boss;
@@ -217,7 +217,7 @@ bool IsBossHealthEntity(CBoss Boss, int entity)
 }
 
 // Finds the boss of an entity: its trigger entity or one of its health entities
-bool IsBossEntity(int entity, CBoss &Boss = view_as<CBoss>(null))
+bool IsBossEntity(int entity, CBoss &Boss = null)
 {
 	if (!g_aBoss || !IsValidEntity(entity))
 		return false;

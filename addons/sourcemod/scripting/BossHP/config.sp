@@ -149,7 +149,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 	if (!sName[0])
 	{
 		LogError("Could not find \"name\" in \"%s\"", sSection);
-		return view_as<CConfig>(null);
+		return null;
 	}
 
 	// Prevent error and bad display
@@ -168,7 +168,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 		if (sBreakable[0] && sCounter[0])
 		{
 			LogError("Both \"breakable\" and \"counter\" are set in \"%s\", cannot infer \"method\"", sSection);
-			return view_as<CConfig>(null);
+			return null;
 		}
 
 		if (sBreakable[0])
@@ -178,7 +178,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 		else
 		{
 			LogError("Could not find \"method\" in \"%s\" and could not infer it (missing \"breakable\", or \"counter\" with optional \"iterator\")", sSection);
-			return view_as<CConfig>(null);
+			return null;
 		}
 	}
 
@@ -188,7 +188,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 	for (BossTrigger iType = BossTrigger_Spawn; iType < BossTrigger_Count; iType++)
 	{
 		if (!Config_ParseTrigger(KvConfig, sSection, iType, sTriggers[iType], sizeof(sTriggers[]), sOutputs[iType], sizeof(sOutputs[]), fDelays[iType]))
-			return view_as<CConfig>(null);
+			return null;
 	}
 
 	// Without "trigger", the boss is created when its breakable is hit or its counter changes
@@ -207,23 +207,23 @@ CConfig Config_Parse(KeyValues KvConfig)
 		else
 		{
 			LogError("Could not find \"trigger\" in \"%s\" and could not infer it (missing \"breakable\" or \"counter\")", sSection);
-			return view_as<CConfig>(null);
+			return null;
 		}
 	}
 
-	CConfig Config = view_as<CConfig>(null);
+	CConfig Config = null;
 
 	if (strcmp(sMethod, "breakable", false) == 0)
 	{
 		if (!Config_RequireString(sSection, "breakable", sBreakable))
-			return view_as<CConfig>(null);
+			return null;
 
 		char sScriptHealth[64];
 		KvConfig.GetString("scripthealth", sScriptHealth, sizeof(sScriptHealth));
 		if (sScriptHealth[0] && !IsValidScriptVariable(sScriptHealth))
 		{
 			LogError("Invalid \"scripthealth\"(%s) in \"%s\"", sScriptHealth, sSection);
-			return view_as<CConfig>(null);
+			return null;
 		}
 
 		CConfigBreakable BreakableConfig = new CConfigBreakable();
@@ -235,7 +235,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 	else if (strcmp(sMethod, "counter", false) == 0)
 	{
 		if (!Config_RequireString(sSection, "counter", sCounter))
-			return view_as<CConfig>(null);
+			return null;
 
 		CConfigCounter CounterConfig = new CConfigCounter();
 		CounterConfig.SetCounter(sCounter);
@@ -246,7 +246,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 	{
 		if (!Config_RequireString(sSection, "iterator", sIterator) ||
 			!Config_RequireString(sSection, "counter", sCounter))
-			return view_as<CConfig>(null);
+			return null;
 
 		// "backup" is optional: without it, each iterator step is worth the counter's range
 		char sBackup[64];
@@ -262,7 +262,7 @@ CConfig Config_Parse(KeyValues KvConfig)
 	else
 	{
 		LogError("Invalid \"method\"(%s) in \"%s\"", sMethod, sSection);
-		return view_as<CConfig>(null);
+		return null;
 	}
 
 	Config.SetName(sName);
