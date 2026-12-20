@@ -267,6 +267,9 @@ CConfig Config_Parse(KeyValues KvConfig)
 
 	Config.SetName(sName);
 	Config.bMultiTrigger = view_as<bool>(KvConfig.GetNum("multitrigger", 0));
+	// A multitrigger boss is most often an NPC the map respawns all round long (251 "Drone" deaths in one map
+	// of ze_resonance_a1): not a boss fight for PulseStats unless its config says so.
+	Config.bPulseStats = view_as<bool>(KvConfig.GetNum("pulsestats", Config.bMultiTrigger ? 0 : 1));
 	Config.bNameFixup = view_as<bool>(KvConfig.GetNum("namefixup", 0));
 	Config.bIgnore = view_as<bool>(KvConfig.GetNum("ignore_on_boss_hits", 0));
 	Config.bShowBeaten = view_as<bool>(KvConfig.GetNum("showbeaten", 1));

@@ -76,6 +76,7 @@ The config of a map is read from `addons/sourcemod/configs/bosshp/`, first `<map
 | `showhealth` | `0` to hide the boss from the HUD (default `1`). |
 | `showbeaten` | `0` to skip the top hits table when the boss dies (default `1`). |
 | `ignore_on_boss_hits` | `1` to not count hits on this boss (default `0`). |
+| `pulsestats` | `0` to send nothing of this boss to PulseStats, `1` to send it (default `1`, `0` for a `multitrigger` boss: usually an NPC the map respawns). |
 
 `addons/sourcemod/configs/bosshp/missing.sh` lists the configs whose map is not installed.
 
@@ -134,6 +135,9 @@ and points:
 A boss is the entity `<map>_<boss>` in PulseStats (one per boss of a map), and its display name is the boss's
 `name` from its config, without the map's: BossHP declares it with every `boss_start`. A name already given to
 the boss in the PulseStats panel is kept.
+
+A `multitrigger` boss is left out (no event at all) unless its config sets `pulsestats` `1`: most of them are NPCs
+the map respawns during the round, and each death would be a boss kill.
 
 Without `pulsestats_core` nothing is sent and nothing changes. Release builds are compiled with the
 PulseStats includes; a build without them (`pulsestats.inc` not found) leaves the support out entirely.

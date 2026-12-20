@@ -33,6 +33,7 @@ methodmap CConfig < Basic
 		myclass.SetString("sHurtTrigger", "");
 		myclass.SetString("sHurtOutput", "");
 		myclass.SetBool("bMultiTrigger", false);
+		myclass.SetBool("bPulseStats", true);
 		myclass.SetBool("bNameFixup", false);
 		myclass.SetBool("bIgnore", false);
 		myclass.SetBool("bShowBeaten", false);
@@ -191,6 +192,18 @@ methodmap CConfig < Basic
 		public set(bool value)
 		{
 			this.SetBool("bMultiTrigger", value);
+		}
+	}
+
+	property bool bPulseStats
+	{
+		public get()
+		{
+			return this.GetBool("bPulseStats");
+		}
+		public set(bool value)
+		{
+			this.SetBool("bPulseStats", value);
 		}
 	}
 

@@ -226,6 +226,10 @@ void PS_OnBossHit(CBoss Boss, int client, int iAmount)
 	if (IsClientInGame(client) && !IsFakeClient(client))
 		PulseStats_MarkClientActive(client);
 
+	// not a boss fight for PulseStats (PS_BossName): nothing of it is ever sent, so nothing is added up
+	if (!Boss.dConfig.bPulseStats)
+		return;
+
 	// nothing is being counted: not even added up, or the first flush after the minimum is reached
 	// would carry damage dealt before it
 	if (!PS_Points("boss_damage"))
@@ -515,6 +519,11 @@ public Action PS_Timer_Flush(Handle timer)
 bool PS_BossName(CBoss Boss, char[] buffer, int maxlen)
 {
 	buffer[0] = '\0';
+
+	// the one gate every event goes through: a boss whose config has `pulsestats` 0 (the default of a
+	// multitrigger boss) gets no boss_start, so no damage, kill, death, win or ranking either
+	if (!Boss.dConfig.bPulseStats)
+		return false;
 
 	char sName[64];
 	sName[0] = '\0';
