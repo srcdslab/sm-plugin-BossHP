@@ -43,9 +43,9 @@ jobs:
 
       - name: Install dependencies
         env:
-          # pinned (PulseStats v1.3.0), so a later change to the include cannot break or silently change a release;
+          # pinned (PulseStats v1.5.0), so a later change to the include cannot break or silently change a release;
           # the repository variable PULSESTATS_REF overrides it
-          PULSESTATS_REF: "${{ vars.PULSESTATS_REF || '8a7e37c8d8a26f3303aa4c4262c09f80373ef7ee' }}"
+          PULSESTATS_REF: "${{ vars.PULSESTATS_REF || 'e992cc4a6a32892b80617899a70cdfe3814be9fb' }}"
         run: |
           set -euo pipefail
           mkdir -p addons/sourcemod/scripting/include deps
