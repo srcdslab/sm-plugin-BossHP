@@ -51,7 +51,10 @@ int FindEntityByTargetname(int entity, const char[] sTargetname, const char[] sC
 			// Case-insensitive like the engine, which pools names case-insensitively: the first
 			// spelling in the BSP wins, so ze_dreamin_v3_1_css names "HPCounter2" "hpcounter2"
 			// (an output spells it so first) and a case-sensitive compare never found it.
-			if (strncmp(sTargetnameBuf, sTargetname, Wildcard, false) == 0)
+			// Without a wildcard, not strncmp with -1: the case-insensitive one of the Windows runtime
+			// takes that length for an invalid parameter and terminates the server.
+			if (Wildcard == -1 ? strcmp(sTargetnameBuf, sTargetname, false) == 0
+				: strncmp(sTargetnameBuf, sTargetname, Wildcard, false) == 0)
 				return entity;
 		}
 	}
