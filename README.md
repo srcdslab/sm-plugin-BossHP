@@ -18,6 +18,8 @@ Since 2.0.0, BossHP includes the former **BossHUD** plugin: everything runs from
 - Per player boss hits, top hits table (HUD, chat, console), $1 per hit, stats event for the top players
   (loghelper) and a kill feed entry when a boss dies.
 - Forwards and natives for other plugins (`BossHP` library).
+- Optional [PulseStats](https://github.com/PulseStats/PulseStats) support: the boss fights are sent as
+  stats events. See [PulseStats](#pulsestats).
 - Translations in 13 languages (`BossHP.phrases.txt`).
 
 ## Requirements
@@ -74,6 +76,7 @@ The config of a map is read from `addons/sourcemod/configs/bosshp/`, first `<map
 | `showhealth` | `0` to hide the boss from the HUD (default `1`). |
 | `showbeaten` | `0` to skip the top hits table when the boss dies (default `1`). |
 | `ignore_on_boss_hits` | `1` to not count hits on this boss (default `0`). |
+| `pulsestats` | `0` to send nothing of this boss to PulseStats, `1` to send it (default `1`, `0` for a `multitrigger` boss: usually an NPC the map respawns). |
 
 `addons/sourcemod/configs/bosshp/missing.sh` lists the configs whose map is not installed.
 
@@ -114,6 +117,46 @@ The config of a map is read from `addons/sourcemod/configs/bosshp/`, first `<map
 | `sm_bosshp_tophits_money` | `1` | Give $1 to a player for each boss hit. |
 | `sm_bosshp_tophits_reward` | `0` | Log a stats event for the players in the top hits table. |
 | `sm_bosshp_death_notice` | `1` | Show a kill feed entry when a boss dies. |
+
+## PulseStats
+
+When [PulseStats](https://github.com/PulseStats/PulseStats)' `pulsestats_core` is loaded, BossHP sends each
+boss fight to the PulseStats daemon. Its Zombie Escape game pack (`games/css_ze.json`) turns them into stats
+and points:
+
+| Event | When |
+| --- | --- |
+| `boss_start` | A fight begins, on the boss's first read health (with `max_health` and how many humans and zombies were alive). |
+| `boss_damage` | A human hit the boss: added up per boss and per player, sent every `sm_bosshp_pulsestats_interval` seconds with `damage` and `hits`. |
+| `boss_kill` | A human died to no player (the map's triggers) while a fight was on. |
+| `boss_dead` | The boss was beaten, followed by one `boss_fight_end` per hitter with their `rank` in the top hits. |
+| `boss_win` | The round ended with the zombies winning while the boss was still standing. |
+
+`boss_dead`, `boss_win` and `boss_fight_end` also say how the fight ended:
+
+| Field | |
+| --- | --- |
+| `kind` | `breakable`, `counter` or `hpbar` (on `boss_start` too). |
+| `unit` | What the health is counted in: `damage` (a breakable: a hit takes the bullet's damage) or `hits` (a counter: every hit takes the same). On `boss_start` too. |
+| `max_health`, `health_left` | The most health the boss had, and what it had left: more than 0 when the map ended the fight. |
+| `dealt`, `total_hits`, `hitters` | What the players took off it (in `unit`), in how many hits, and how many of them did. |
+| `duration` | Seconds since `boss_start`. |
+| `share` | `boss_fight_end` only: the player's part of `dealt`, from 0 to 1. |
+
+A boss is the entity `<map>_<boss>` in PulseStats (one per boss of a map), and its display name is the boss's
+`name` from its config, without the map's: BossHP declares it with every `boss_start`. A name already given to
+the boss in the PulseStats panel is kept.
+
+A `multitrigger` boss is left out (no event at all) unless its config sets `pulsestats` `1`: most of them are NPCs
+the map respawns during the round, and each death would be a boss kill.
+
+Without `pulsestats_core` nothing is sent and nothing changes. Release builds are compiled with the
+PulseStats includes; a build without them (`pulsestats.inc` not found) leaves the support out entirely.
+
+| Cvar | Default | Description |
+| --- | --- | --- |
+| `sm_bosshp_pulsestats` | `1` | Send the boss fights to PulseStats (`0` = off: nothing at all goes to the core, the AFK hint on a hit included). |
+| `sm_bosshp_pulsestats_interval` | `2.0` | Seconds the damage of a fight is added up per player before it is sent. |
 
 ## API
 
