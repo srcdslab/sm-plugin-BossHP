@@ -183,8 +183,21 @@ void Hits_OnBossInitialized(CBoss Boss)
 	}
 }
 
+// Called every frame: "SetValueNoFire" moves a counter without firing OutValue, and without this the
+// first hit after such a refill would look like healing. The total health cannot tell: it stays the
+// same when an hpbar takes a step and refills its counter together.
+void Hits_OnBossProcessed(CBoss Boss)
+{
+	if (Boss.IsBreakable)
+		return;
+
+	int iCounterEnt = view_as<CBossCounter>(Boss).iCounterEnt;
+	if (IsValidEntity(iCounterEnt))
+		Boss.SetFloat("fHitsValue", GetOutputValueFloat(iCounterEnt, "m_OutValue"));
+}
+
 // Called when an entity output of the boss is fired, client is -1 when the activator is not counted
-void Hits_OnBossEntityDamaged(CBoss Boss, int client)
+void Hits_OnBossEntityDamaged(CBoss Boss, int entity, int client)
 {
 	CConfig Config = Boss.dConfig;
 	// A hurttrigger replaces the entity outputs as the source of hits
@@ -209,6 +222,24 @@ void Hits_OnBossEntityDamaged(CBoss Boss, int client)
 		Boss.SetInt("iHitsHealth", iHealth);
 
 		if (iAmount <= 0)
+			return;
+	}
+	else
+	{
+		// The health counter is the only source of hits. The trigger entity may be the hitbox that
+		// moves the counter, and the iterator and the backup of an hpbar move with it: they would
+		// count the same hit again.
+		CBossCounter Counter = view_as<CBossCounter>(Boss);
+		if (entity != Counter.iCounterEnt)
+			return;
+
+		// Not rounded like the health: a hit may be worth less than 1
+		float fValue = GetOutputValueFloat(entity, "m_OutValue");
+		float fChange = fValue - Boss.GetFloat("fHitsValue", fValue);
+		Boss.SetFloat("fHitsValue", fValue);
+
+		// Only a move towards the limit the counter counts to is a hit, not a refill or healing
+		if (Counter.Config.bCounterReverse ? fChange <= 0.0 : fChange >= 0.0)
 			return;
 	}
 

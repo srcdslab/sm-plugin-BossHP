@@ -538,6 +538,8 @@ bool BossProcess(CBoss _Boss)
 	if (bHealthChanged)
 		_Boss.fLastChange = GetGameTime();
 
+	Hits_OnBossProcessed(_Boss);
+
 	// Boss hasn't initialized HP yet.
 	if (iHealth == 0 && iLastHealth == 0)
 	{
