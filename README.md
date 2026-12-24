@@ -132,6 +132,17 @@ and points:
 | `boss_dead` | The boss was beaten, followed by one `boss_fight_end` per hitter with their `rank` in the top hits. |
 | `boss_win` | The round ended with the zombies winning while the boss was still standing. |
 
+`boss_dead`, `boss_win` and `boss_fight_end` also say how the fight ended:
+
+| Field | |
+| --- | --- |
+| `kind` | `breakable`, `counter` or `hpbar` (on `boss_start` too). |
+| `unit` | What the health is counted in: `damage` (a breakable: a hit takes the bullet's damage) or `hits` (a counter: every hit takes the same). On `boss_start` too. |
+| `max_health`, `health_left` | The most health the boss had, and what it had left: more than 0 when the map ended the fight. |
+| `dealt`, `total_hits`, `hitters` | What the players took off it (in `unit`), in how many hits, and how many of them did. |
+| `duration` | Seconds since `boss_start`. |
+| `share` | `boss_fight_end` only: the player's part of `dealt`, from 0 to 1. |
+
 A boss is the entity `<map>_<boss>` in PulseStats (one per boss of a map), and its display name is the boss's
 `name` from its config, without the map's: BossHP declares it with every `boss_start`. A name already given to
 the boss in the PulseStats panel is kept.

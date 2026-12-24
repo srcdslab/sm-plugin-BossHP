@@ -21,6 +21,9 @@
 //   boss_dead     it was defeated, then one boss_fight_end per hitter in this plugin's own ranking, with `rank`
 //   boss_win      the round ended with the zombies while a fight was still on: one per boss still standing
 //
+// How a fight ended goes with boss_dead, boss_win and every boss_fight_end (PS_SetResult): what the boss's health is
+// counted in, how much of it was left, and what the players did to it. boss_fight_end has the player's `share` too.
+//
 // What any of it is WORTH is the PulseStats game pack's (games/css_ze.json), not this plugin's.
 //
 // MinPlayers: while the daemon counts nothing (fewer than its `MinPlayers` on the server) the damage, the
@@ -65,6 +68,9 @@ char g_sPsMap[PLATFORM_MAX_PATH];
 //   bPsStarted   boss_start went out for it: a boss whose health was never read is no fight that happened
 //   iPsHumans    how many humans and zombies were alive when it was initialized
 //   iPsZombies
+//   iPsHits      how many times it was hit, whatever a hit is worth: the one measure every kind of boss has
+//   iPsHealth    its health as its entity last reported it (PS_OnBossHealth)
+//   fPsStart     when boss_start went out
 
 void PS_OnPluginStart()
 {
@@ -203,8 +209,104 @@ void PS_PushStart(CBoss Boss, const char[] sName)
 	// the health it really started with. iBaseHealth is 0 until the boss has been processed once, which is
 	// what this event now waits for: "a fight against a boss with 0 health" was every fight ever stored
 	start.SetInt("max_health", Boss.iBaseHealth);
+	PS_SetKind(start, Boss);
 	start.Send();
 	Boss.SetBool("bPsStarted", true);
+	Boss.SetFloat("fPsStart", GetGameTime());
+}
+
+/**
+ * What kind of boss it is, and what its health is counted in.
+ *
+ * `unit` is what matters: `damage` is a breakable, each hit takes the damage of the bullet, and `hits` is a boss that
+ * loses the same whatever hit it - a math_counter its map subtracts from, or a breakable whose hurttrigger only says
+ * that it fired. 5000 of one and 5000 of the other are not the same boss.
+ */
+void PS_SetKind(PulseStatsEvent event, CBoss Boss)
+{
+	event.SetString("kind", Boss.IsBreakable ? "breakable" : Boss.IsHPBar ? "hpbar" : "counter");
+	event.SetString("unit", Hits_CountsDamage(Boss) ? "damage" : "hits");
+}
+
+/**
+ * How the fight ended: the same fields on boss_dead, boss_win and boss_fight_end.
+ *
+ *   max_health    the most health it had
+ *   health_left   what it had left: 0 when it was beaten, more when its map ended the fight (PS_HealthLeft)
+ *   dealt         what the players took off it, in `unit`
+ *   total_hits    in how many hits, whatever the unit
+ *   hitters       how many players did
+ *   duration      seconds since boss_start
+ */
+void PS_SetResult(PulseStatsEvent event, CBoss Boss, int iHitters, int iDealt)
+{
+	PS_SetKind(event, Boss);
+	event.SetInt("max_health", Boss.iBaseHealth);
+	event.SetInt("health_left", PS_HealthLeft(Boss));
+	event.SetInt("dealt", iDealt);
+	event.SetInt("total_hits", Boss.GetInt("iPsHits", 0));
+	event.SetInt("hitters", iHitters);
+	event.SetInt("duration", RoundFloat(GetGameTime() - Boss.GetFloat("fPsStart", GetGameTime())));
+}
+
+/** Everybody who hit the boss, best first (their count is returned), and what they dealt together. */
+int PS_GetHitters(CBoss Boss, int iHits[MAXPLAYERS + 1], int aClients[MAXPLAYERS], int &iDealt)
+{
+	Hits_Get(Boss, iHits);
+	int iCount = Hits_GetRanking(iHits, aClients);
+
+	iDealt = 0;
+	for (int i = 0; i < iCount; i++)
+		iDealt += iHits[aClients[i]];
+
+	return iCount;
+}
+
+/**
+ * An entity of the boss reported its health: kept, because a boss whose entity is removed has none to read any more.
+ *
+ * BossHP reads the health once a frame. A breakable is removed the moment it breaks, so the last health that was read
+ * is the one from BEFORE the hits that broke it - the outputs of those hits are what says it went down to 0.
+ */
+void PS_OnBossHealth(CBoss Boss, int entity)
+{
+	if (!PS_Ready() || !Boss.dConfig.bPulseStats)
+		return;
+
+	int iHealth;
+	if (Boss.IsBreakable && entity == view_as<CBossBreakable>(Boss).iBreakableEnt)
+		iHealth = GetEntProp(entity, Prop_Data, "m_iHealth");
+	else if (Boss.IsCounter && entity == view_as<CBossCounter>(Boss).iCounterEnt)
+		iHealth = GetCounterHealth(entity, view_as<CConfigCounter>(Boss.dConfig).bCounterReverse);
+	else
+		return;             // an hpbar's health is several entities: only the frame's reading knows it
+
+	iHealth += Boss.dConfig.iOffset;
+	Boss.SetInt("iPsHealth", iHealth > 0 ? iHealth : 0);
+}
+
+/**
+ * The health the boss ended the fight with.
+ *
+ * BossHP calls a boss dead when its health is 0, when its `killtrigger` delay ran out or when its entity is gone, and
+ * reads the last one as 0 health too. A boss the map removes at 80% of its health was not beaten, and this says so.
+ */
+int PS_HealthLeft(CBoss Boss)
+{
+	int iHealth = Boss.iHealth;
+
+	int iEntities[3];
+	if (iHealth <= 0 && GetBossEntities(Boss, iEntities) > 0 && !IsValidEntity(iEntities[0]))
+	{
+		iHealth = Boss.iLastHealth;
+		int iReported = Boss.GetInt("iPsHealth", iHealth);
+		if (iReported < iHealth)
+			iHealth = iReported;
+	}
+
+	if (iHealth < 0)
+		return 0;
+	return iHealth > Boss.iBaseHealth ? Boss.iBaseHealth : iHealth;
 }
 
 /**
@@ -229,6 +331,9 @@ void PS_OnBossHit(CBoss Boss, int client, int iAmount)
 	// not a boss fight for PulseStats (PS_BossName): nothing of it is ever sent, so nothing is added up
 	if (!Boss.dConfig.bPulseStats)
 		return;
+
+	// how hard the boss was to take down is about the boss, so it is counted below MinPlayers too, like boss_dead
+	Boss.SetInt("iPsHits", Boss.GetInt("iPsHits", 0) + 1);
 
 	// nothing is being counted: not even added up, or the first flush after the minimum is reached
 	// would carry damage dealt before it
@@ -270,6 +375,10 @@ void PS_OnBossDead(CBoss Boss)
 		dead.SetString("team", "humans");
 		dead.SetInt("humans_count", Boss.GetInt("iPsHumans", 0));
 		dead.SetInt("zombies_count", Boss.GetInt("iPsZombies", 0));
+
+		int iHits[MAXPLAYERS + 1], aClients[MAXPLAYERS], iDealt;
+		int iHitters = PS_GetHitters(Boss, iHits, aClients, iDealt);
+		PS_SetResult(dead, Boss, iHitters, iDealt);
 		dead.Send();
 
 		PS_PushFightEnd(Boss, sName);
@@ -282,11 +391,8 @@ void PS_PushFightEnd(CBoss Boss, const char[] sName)
 	if (!PS_Points("boss_fight_end")) // a podium of hitters is points
 		return;
 
-	int iHits[MAXPLAYERS + 1];
-	Hits_Get(Boss, iHits);
-
-	int aClients[MAXPLAYERS];
-	int iCount = Hits_GetRanking(iHits, aClients);
+	int iHits[MAXPLAYERS + 1], aClients[MAXPLAYERS], iDealt;
+	int iCount = PS_GetHitters(Boss, iHits, aClients, iDealt);
 	for (int i = 0; i < iCount; i++)
 	{
 		int client = aClients[i];
@@ -304,7 +410,10 @@ void PS_PushFightEnd(CBoss Boss, const char[] sName)
 		fight.SetInt("humans_count", Boss.GetInt("iPsHumans", 0));
 		fight.SetInt("zombies_count", Boss.GetInt("iPsZombies", 0));
 		fight.SetInt("rank", i + 1);
+		// in `unit`, like the top hits on screen: the damage for a breakable
 		fight.SetInt("hits", iHits[client]);
+		fight.SetFloat("share", float(iHits[client]) / float(iDealt));
+		PS_SetResult(fight, Boss, iCount, iDealt);
 		fight.Send();
 	}
 }
@@ -339,6 +448,10 @@ void PS_OnRoundEnd(Event event)
 		win.SetString("team", "zombies");
 		win.SetInt("humans_count", Boss.GetInt("iPsHumans", 0));
 		win.SetInt("zombies_count", Boss.GetInt("iPsZombies", 0));
+
+		int iHits[MAXPLAYERS + 1], aClients[MAXPLAYERS], iDealt;
+		int iHitters = PS_GetHitters(Boss, iHits, aClients, iDealt);
+		PS_SetResult(win, Boss, iHitters, iDealt);
 		win.Send();
 	}
 }
@@ -626,6 +739,12 @@ void PS_OnBossHit(CBoss Boss, int client, int iAmount)
 void PS_OnBossDead(CBoss Boss)
 {
 	#pragma unused Boss
+}
+
+void PS_OnBossHealth(CBoss Boss, int entity)
+{
+	#pragma unused Boss
+	#pragma unused entity
 }
 
 #endif

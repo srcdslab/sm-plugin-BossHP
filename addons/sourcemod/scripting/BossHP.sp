@@ -225,6 +225,7 @@ public void OnEntityOutputDamage(const char[] output, int caller, int activator,
 	if (IsBossEntity(caller, Boss))
 	{
 		// Called for every health change, so the health of breakable bosses stays in sync
+		PS_OnBossHealth(Boss, caller);
 		Hits_OnBossEntityDamaged(Boss, bValidClient ? activator : -1);
 	}
 	else if (bValidClient)
