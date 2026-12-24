@@ -99,6 +99,9 @@ void Hits_Add(CBoss Boss, int client, int iAmount)
 	iHits[client] += iAmount;
 	Boss.SetArray("aHits", iHits, sizeof(iHits));
 
+	// PulseStats: the one place every hit on a boss goes through, whatever reported it
+	PS_OnBossHit(Boss, client, iAmount);
+
 	if (g_cvTopHitsMoney.BoolValue)
 		SetEntProp(client, Prop_Send, "m_iAccount", GetEntProp(client, Prop_Send, "m_iAccount") + 1);
 }
